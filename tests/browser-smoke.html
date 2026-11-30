@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><title>Incomend Browser Smoke Test</title></head>
+<body data-result="running">Menjalankan pengujian...</body>
+<script type="module">
+  import { resetStorage, readDatabase } from "../js/services/storage.js";
+  import { login, logout, register } from "../js/services/auth.js";
+  import {
+    cancelBorrowing,
+    confirmReturn,
+    createBorrowing,
+    getBorrowingsDetailed,
+    getItems,
+    reviewBorrowing,
+    validateReturn
+  } from "../js/services/api.js";
+  import { todayISO } from "../js/utils/validator.js";
+
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+
+  const addDay = (dateText, amount) => {
+    const date = new Date(`${dateText}T00:00:00`);
+    date.setDate(date.getDate() + amount);
+    return date.toISOString().slice(0, 10);
+  };
+
+  const loadAppPage = (path, selector = ".app-layout") => new Promise((resolve, reject) => {
+    const frame = document.createElement("iframe");
+    frame.style.display = "none";
+    let runtimeError = "";
+    frame.src = `../${path}`;
+    frame.addEventListener("load", () => {
+      try {
+        const frameDocument = frame.contentDocument;
+        const target = frameDocument.querySelector(selector);
+        const pageContent = frameDocument.querySelector("#page-content");
+        assert(target, `${path} tidak merender ${selector}${runtimeError ? `: ${runtimeError}` : ""}`);
+        if (pageContent) assert(pageContent.innerHTML.trim(), `${path} merender area konten kosong`);
+        frame.remove();
+        resolve();
+      } catch (error) {
+        frame.remove();
+        reject(error);
+      }
+    }, { once: true });
+    try {
+      frame.contentWindow?.addEventListener("error", (event) => { runtimeError = event.message; });
+      frame.contentWindow?.addEventListener("unhandledrejection", (event) => { runtimeError = event.reason?.message || String(event.reason); });
+    } catch (_error) {
+      // The final page is same-origin; inspection still happens after load.
+    }
+    document.body.append(frame);
+  });
+
+  const loadAppPages = async (paths) => {
+    for (const path of paths) await loadAppPage(path);
+  };
+
+  try {
+    resetStorage();
+    logout();
+    await loadAppPage("index.html", ".hero");
+    await loadAppPage("login.html", ".auth-page");
+    await loadAppPage("register.html", ".auth-page");
+    const registered = register({
+      name: "Pengguna Uji",
+      username: "pengujian",
+      email: "pengujian@example.test",
+      password: "uji12345",
+      organization_name: "Organisasi Pengujian"
+    });
+    assert(registered.role === "peminjam", "Registrasi tidak menghasilkan akun Peminjam");
+    logout();
+    const itemId = getItems().find((item) => item.item_name === "Bola Futsal")?.id_item || getItems()[0].id_item;
+    const dates = { borrowing_date: todayISO(), return_date: addDay(todayISO(), 1) };
+    assert(getItems().every((item) => ["Available", "Unavailable"].includes(item.status)), "Status katalog hanya boleh Tersedia/Tidak Tersedia");
+
+    login("galang", "galang123");
+    assert(getItems().find((entry) => entry.id_item === itemId).quantity === 3, "Stok awal barang harus 3 sesuai input");
+    const cancelled = createBorrowing({ id_item: itemId, quantity: 1, institution_name: "Fakultas Ilmu Komputer", ...dates });
+    assert(getItems().find((entry) => entry.id_item === itemId).quantity === 2, "Stok tidak langsung berkurang saat pengajuan dibuat");
+    cancelBorrowing(cancelled.id_borrowing, "Jadwal kegiatan berubah");
+    assert(getBorrowingsDetailed().find((entry) => entry.id_borrowing === cancelled.id_borrowing).status === "Cancelled", "Transisi Cancelled gagal");
+    assert(getItems().find((entry) => entry.id_item === itemId).quantity === 3, "Stok tidak dikembalikan setelah pembatalan");
+
+    const rejected = createBorrowing({
+      id_item: itemId,
+      quantity: 1,
+      institution_name: "Fakultas Ilmu Komputer",
+      organization_name: "UKM O-MACO",
+      ...dates
+    });
+    assert(getBorrowingsDetailed().find((entry) => entry.id_borrowing === rejected.id_borrowing).institution_name === "Fakultas Ilmu Komputer", "Instansi/fakultas tidak tersimpan");
+    assert(getBorrowingsDetailed().find((entry) => entry.id_borrowing === rejected.id_borrowing).organization_name === "UKM O-MACO", "Organisasi tidak tersimpan");
+    logout();
+    login("felix", "felix123");
+    reviewBorrowing(rejected.id_borrowing, "Rejected", "Jadwal penggunaan berbenturan");
+    assert(getBorrowingsDetailed().find((entry) => entry.id_borrowing === rejected.id_borrowing).status === "Rejected", "Transisi Rejected gagal");
+    assert(getItems().find((entry) => entry.id_item === itemId).quantity === 3, "Stok tidak dikembalikan setelah penolakan");
+
+    logout();
+    login("galang", "galang123");
+
+    // Skenario User: Stok 3, coba pinjam 4 -> sistem gabisa
+    let borrowFourRejected = false;
+    try {
+      createBorrowing({ id_item: itemId, quantity: 4, institution_name: "Fakultas Ilmu Komputer", ...dates });
+    } catch (_error) {
+      borrowFourRejected = true;
+    }
+    assert(borrowFourRejected, "Stok 3 dipinjam 4 harus ditolak sistem");
+
+    // Skenario User: Stok 3, pinjam 2 -> bisa, update stok tinggal 1
+    const approved = createBorrowing({ id_item: itemId, quantity: 2, institution_name: "Fakultas Ilmu Komputer", ...dates });
+    assert(getBorrowingsDetailed().find((entry) => entry.id_borrowing === approved.id_borrowing).organization_name === "", "Organisasi opsional harus boleh kosong untuk individu");
+    const reservedItem = getItems().find((entry) => entry.id_item === itemId);
+    assert(reservedItem.quantity === 1, "Stok 3 bola dipinjam 2 harus tersisa 1 bola");
+    assert(reservedItem.status === "Available", "Status barang harus tetap Available saat sisa stok masih ada");
+
+    logout();
+    login("felix", "felix123");
+    reviewBorrowing(approved.id_borrowing, "Approved");
+    const approvedItem = getItems().find((entry) => entry.id_item === itemId);
+    assert(approvedItem.quantity === 1, "Stok tidak boleh berkurang lagi saat persetujuan");
+    assert(approvedItem.status === "Available", "Barang masih tersedia saat stok tersisa");
+
+    logout();
+    login("galang", "galang123");
+    let overStockRejected = false;
+    let overStockMessage = "";
+    try {
+      createBorrowing({ id_item: itemId, quantity: 2, ...dates });
+    } catch (error) {
+      overStockRejected = true;
+      overStockMessage = error.message;
+    }
+    assert(overStockRejected, "Pengajuan 2 bola saat stok tinggal 1 harus ditolak");
+    assert(overStockMessage.includes("Jumlah tidak boleh melebihi stok"), "Pesan error stok tidak sesuai");
+
+    let nonFasilkomRejected = false;
+    try {
+      createBorrowing({ id_item: itemId, quantity: 1, institution_name: "Fakultas Teknik", organization_name: "", ...dates });
+    } catch (_error) {
+      nonFasilkomRejected = true;
+    }
+    assert(nonFasilkomRejected, "Pengajuan di luar FASILKOM tanpa organisasi harus ditolak");
+
+    // Skenario User: Pas udah pengembalian, balik lagi stoknya
+    confirmReturn(approved.id_borrowing, "Baik dan lengkap");
+    assert(getBorrowingsDetailed().find((entry) => entry.id_borrowing === approved.id_borrowing).status === "Returned", "Transisi Returned gagal");
+    const returnedStock = getItems().find((entry) => entry.id_item === itemId);
+    assert(returnedStock.quantity === 3, "Stok harus langsung kembali menjadi 3 saat pengembalian");
+
+    logout();
+    login("jul", "jul123");
+    validateReturn(approved.id_borrowing, "Baik");
+    const finished = getBorrowingsDetailed().find((entry) => entry.id_borrowing === approved.id_borrowing);
+    const database = readDatabase();
+    assert(finished.status === "Validated", "Transisi Validated gagal");
+    assert(finished.return_record.status === "Validated", "Validasi return record gagal");
+    const restoredItem = getItems().find((entry) => entry.id_item === itemId);
+    assert(restoredItem.status === "Available", "Barang tidak kembali Available");
+    assert(restoredItem.quantity === 3, "Stok barang tetap 3 setelah divalidasi");
+    assert(database.notifications.length === 5, `Jumlah notifikasi salah: ${database.notifications.length}`);
+    assert(database.email_logs.length === 5, `Jumlah email log salah: ${database.email_logs.length}`);
+
+    await loadAppPages([
+      "pages/sarpras/dashboard.html",
+      "pages/sarpras/katalog.html",
+      "pages/sarpras/laporan.html",
+      "pages/sarpras/akun-peminjam.html",
+      "pages/sarpras/riwayat.html",
+      "pages/sarpras/profil.html"
+    ]);
+
+    logout();
+    login("felix", "felix123");
+    await loadAppPages([
+      "pages/ketum/dashboard.html",
+      "pages/ketum/pengajuan.html",
+      "pages/ketum/katalog.html",
+      "pages/ketum/akun-sarpras.html",
+      "pages/ketum/akun-peminjam.html",
+      "pages/ketum/riwayat.html",
+      "pages/ketum/profil.html"
+    ]);
+
+    logout();
+    login("galang", "galang123");
+    await loadAppPages([
+      "pages/peminjam/dashboard.html",
+      "pages/peminjam/katalog.html",
+      "pages/peminjam/peminjaman.html",
+      "pages/peminjam/riwayat.html",
+      "pages/peminjam/profil.html",
+      "pages/shared/notifikasi.html"
+    ]);
+    await loadAppPage(`pages/shared/surat-peminjaman.html?id=${encodeURIComponent(approved.id_borrowing)}`, ".letter-sheet");
+
+    document.body.dataset.result = "pass";
+    document.body.textContent = "PASS: seluruh halaman dan alur pembatalan, penolakan, persetujuan, pengembalian, validasi, notifikasi, email mock, serta surat digital berjalan.";
+  } catch (error) {
+    document.body.dataset.result = "fail";
+    document.body.textContent = `FAIL: ${error.message}\n${error.stack || ""}`;
+  }
+</script>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#b91c1c">
+  <title>Daftar Peminjam · Incomend</title>
+  <link rel="stylesheet" href="css/global.css?v=3">
+  <link rel="stylesheet" href="css/components.css?v=3">
+  <link rel="stylesheet" href="css/auth.css?v=3">
+</head>
+<body>
+  <main class="auth-page">
+    <section class="auth-visual" aria-label="Tentang registrasi Incomend">
+      <a class="public-brand" href="index.html" data-home-link>
+        <span class="brand-mark" data-icon="logo"></span><span>Incomend</span>
+      </a>
+      <div class="auth-visual-content">
+        <span class="eyebrow" style="background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#fee2e2">Khusus akun peminjam</span>
+        <h1>Mulai pengajuan dalam beberapa menit.</h1>
+        <p>Satu akun memberi Anda akses ke katalog real-time, pemantauan status, notifikasi, dan surat peminjaman digital.</p>
+      </div>
+      <div class="auth-quote">Akun Ketua Umum dan Sarpras dikelola secara internal oleh UKM O-MACO.</div>
+    </section>
+
+    <section class="auth-main">
+      <div class="auth-card">
+        <a class="public-brand auth-mobile-brand" href="index.html" data-home-link>
+          <span class="brand-mark" data-icon="logo"></span><span>Incomend</span>
+        </a>
+        <div class="alert hidden" data-session-notice></div>
+        <h2>Buat akun peminjam</h2>
+        <p class="auth-subtitle">Lengkapi data di bawah. Semua kolom wajib diisi.</p>
+
+        <form id="register-form" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label required" for="name">Nama lengkap</label>
+              <input class="form-control" id="name" name="name" type="text" autocomplete="name" placeholder="Nama lengkap">
+              <p class="field-error" data-error-for="name"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label required" for="username">Username</label>
+              <input class="form-control" id="username" name="username" type="text" autocomplete="username" placeholder="min. 3 karakter">
+              <p class="field-error" data-error-for="username"></p>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label required" for="email">Email aktif</label>
+            <input class="form-control" id="email" name="email" type="email" autocomplete="email" placeholder="nama@email.com">
+            <p class="field-error" data-error-for="email"></p>
+          </div>
+          <div class="form-group">
+            <label class="form-label required" for="organization_name">Instansi / Fakultas</label>
+            <input class="form-control" id="organization_name" name="organization_name" type="text" autocomplete="organization" placeholder="Contoh: FASILKOM UNEJ">
+            <p class="field-error" data-error-for="organization_name"></p>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label required" for="password">Kata sandi</label>
+              <div class="input-wrap">
+                <span data-icon="lock"></span>
+                <input class="form-control" id="password" name="password" type="password" autocomplete="new-password" placeholder="min. 6 karakter">
+                <button class="input-action" type="button" data-password-toggle="password" aria-label="Tampilkan kata sandi"><span data-icon="eye"></span></button>
+              </div>
+              <p class="field-error" data-error-for="password"></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label required" for="confirm_password">Ulangi kata sandi</label>
+              <input class="form-control" id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" placeholder="Ketik ulang">
+              <p class="field-error" data-error-for="confirm_password"></p>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="text-sm" style="display:flex;gap:9px;align-items:flex-start">
+              <input name="terms" value="accepted" type="checkbox" style="margin-top:5px">
+              <span>Saya menyetujui penggunaan data untuk proses inventaris dan peminjaman UKM O-MACO.</span>
+            </label>
+            <p class="field-error" data-error-for="terms"></p>
+          </div>
+          <button class="btn btn-primary btn-lg btn-block auth-submit" type="submit">Buat Akun <span data-icon="arrowRight"></span></button>
+        </form>
+        <p class="auth-switch">Sudah memiliki akun? <a href="login.html">Masuk di sini</a></p>
+      </div>
+    </section>
+  </main>
+  <div class="toast-region" aria-live="polite"></div>
+  <script type="module" src="js/pages/auth-pages.js"></script>
+</body>
+</html>

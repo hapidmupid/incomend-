@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 100" width="240" height="100" fill="none">
+  <!-- Signature stroke for Ega Felix Cavan -->
+  <path d="M22 62 C26 48 38 28 45 27 C50 26 53 32 46 48 C41 60 35 73 40 73 C46 73 60 55 64 45 C66 40 68 38 72 40 C75 42 74 48 71 56 C68 64 73 66 79 58 C85 50 88 43 92 42 C96 41 97 46 95 53 C93 60 97 62 103 55 C109 48 116 38 120 37 C124 36 123 44 119 55 C116 63 118 67 125 61 C133 54 148 36 156 35 C162 34 158 48 152 60 C146 72 153 73 162 65 C172 56 186 42 195 40 C202 38 200 48 194 58 C188 68 196 66 208 55" stroke="#142c62" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Cross bar and letter details -->
+  <path d="M30 46 C52 43 78 42 102 44" stroke="#142c62" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M72 32 C68 45 62 68 65 72 C68 76 74 65 80 50" stroke="#142c62" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Characteristic energetic underline flourish -->
+  <path d="M24 78 C68 72 125 70 182 71 C208 71.5 226 68 228 62 C230 55 214 58 198 64 C175 73 145 81 116 84" stroke="#142c62" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Ink accent dots -->
+  <circle cx="218" cy="50" r="2.2" fill="#142c62"/>
+  <circle cx="225" cy="48" r="1.6" fill="#142c62"/>
+</svg>

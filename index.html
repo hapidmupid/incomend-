@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Incomend — sistem informasi inventaris dan peminjaman barang UKM O-MACO Fasilkom UNEJ.">
+  <meta name="theme-color" content="#b91c1c">
+  <title>Incomend · Inventaris & Peminjaman Lebih Mudah</title>
+  <link rel="stylesheet" href="css/global.css?v=3">
+  <link rel="stylesheet" href="css/components.css?v=3">
+  <link rel="stylesheet" href="css/auth.css?v=3">
+</head>
+<body class="public-page">
+  <header class="hero" id="beranda">
+    <div class="public-container">
+      <nav class="public-nav" aria-label="Navigasi publik">
+        <a class="public-brand" href="index.html" aria-label="Incomend - Beranda">
+          <span class="brand-mark" data-icon="logo"></span>
+          <span>Incomend</span>
+        </a>
+        <div class="public-links">
+          <a href="#fitur">Fitur</a>
+          <a href="#cara-kerja">Cara Kerja</a>
+          <a href="#tentang">Tentang</a>
+        </div>
+        <div class="public-actions">
+          <a class="btn btn-secondary" href="register.html" data-guest-only>Daftar</a>
+          <a class="btn btn-primary" href="login.html" data-session-cta data-login-link><span>Masuk</span></a>
+        </div>
+      </nav>
+
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Sistem Inventaris UKM O-MACO</span>
+          <h1>Pinjam perlengkapan olahraga <span>tanpa ribet.</span></h1>
+          <p class="hero-lead">Cek ketersediaan barang secara real-time, ajukan peminjaman dalam hitungan menit, dan pantau statusnya dari satu tempat.</p>
+          <div class="hero-actions">
+            <a class="btn btn-accent btn-lg" href="register.html" data-guest-only>Mulai Meminjam <span data-icon="arrowRight"></span></a>
+            <a class="btn btn-primary btn-lg" href="login.html" data-session-cta><span>Masuk ke Incomend</span></a>
+          </div>
+          <div class="hero-proof" aria-label="Keunggulan Incomend">
+            <span class="proof-item"><span class="proof-icon" data-icon="check"></span> Proses 3–5 menit</span>
+            <span class="proof-item"><span class="proof-icon" data-icon="check"></span> Status real-time</span>
+            <span class="proof-item"><span class="proof-icon" data-icon="check"></span> Surat digital</span>
+          </div>
+        </div>
+
+        <div class="hero-showcase" aria-hidden="true">
+          <div class="hero-shape"></div>
+          <div class="showcase-panel">
+            <div class="showcase-top">
+              <strong>Katalog Barang</strong>
+              <span class="showcase-dots"><span></span><span></span><span></span></span>
+            </div>
+            <div class="showcase-item">
+              <div class="showcase-ball">⚽</div>
+              <div>
+                <span class="badge badge-available">Tersedia</span>
+                <h3>Bola Futsal</h3>
+                <p>Siap digunakan untuk latihan dan kompetisi.</p>
+                <button class="btn btn-primary btn-sm" type="button" tabindex="-1">Pinjam Barang</button>
+              </div>
+            </div>
+            <div class="showcase-stats">
+              <div class="mini-stat"><strong data-showcase-stock>3</strong><span>Stok tersedia</span></div>
+              <div class="mini-stat"><strong data-showcase-borrowed>0</strong><span>Sedang dipinjam</span></div>
+              <div class="mini-stat"><strong>3 mnt</strong><span>Waktu proses</span></div>
+            </div>
+          </div>
+          <div class="floating-status"><span class="proof-icon" data-icon="check"></span> Pengajuan disetujui</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="public-section" id="fitur">
+      <div class="public-container">
+        <div class="section-intro">
+          <span class="eyebrow">Dirancang untuk civitas kampus</span>
+          <h2>Semua kebutuhan peminjaman dalam satu aplikasi</h2>
+          <p>Dari melihat stok sampai surat peminjaman, setiap proses dibuat ringkas, transparan, dan mudah dipantau.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <span class="feature-icon" data-icon="catalog"></span>
+            <h3>Katalog Real-time</h3>
+            <p>Lihat jumlah stok yang tersedia dan status ketersediaan perlengkapan olahraga sebelum mengajukan.</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-icon" data-icon="clock"></span>
+            <h3>Pengajuan Lebih Cepat</h3>
+            <p>Form ringkas memangkas proses manual 15–30 menit menjadi hanya sekitar 3–5 menit.</p>
+          </article>
+          <article class="feature-card">
+            <span class="feature-icon" data-icon="file"></span>
+            <h3>Surat Peminjaman Digital</h3>
+            <p>Pengajuan yang disetujui otomatis memiliki surat formal yang siap dicetak atau disimpan sebagai PDF.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="public-section process-section" id="cara-kerja">
+      <div class="public-container">
+        <div class="section-intro">
+          <span class="eyebrow">Alur sederhana</span>
+          <h2>Empat langkah, selesai</h2>
+          <p>Alur status yang jelas membuat peminjam dan pengurus selalu mengetahui tindakan berikutnya.</p>
+        </div>
+        <div class="process-grid">
+          <article class="process-step"><span class="step-number">1</span><h3>Pilih Barang</h3><p>Cari barang yang tersedia di katalog.</p></article>
+          <article class="process-step"><span class="step-number">2</span><h3>Ajukan</h3><p>Isi jumlah dan jadwal peminjaman.</p></article>
+          <article class="process-step"><span class="step-number">3</span><h3>Tunggu Persetujuan</h3><p>Ketua Umum meninjau pengajuan.</p></article>
+          <article class="process-step"><span class="step-number">4</span><h3>Pinjam & Kembalikan</h3><p>Gunakan barang lalu konfirmasi pengembalian.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="public-cta" id="tentang">
+      <div class="public-container">
+        <div class="cta-panel">
+          <div>
+            <h2>Siap meminjam dengan lebih mudah?</h2>
+            <p>Daftarkan akun peminjam dan akses inventaris UKM O-MACO Fasilkom Universitas Jember.</p>
+          </div>
+          <a class="btn btn-lg" href="register.html" data-session-cta><span>Daftar Sekarang</span> <span data-icon="arrowRight"></span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="public-footer">
+    <div class="public-container footer-inner">
+      <a class="public-brand" href="#beranda"><span class="brand-mark" data-icon="logo"></span><span>Incomend</span></a>
+      <span>© <span data-current-year></span> UKM O-MACO Fasilkom UNEJ. Prototype sistem inventaris.</span>
+    </div>
+  </footer>
+
+  <script type="module" src="js/pages/landing.js"></script>
+</body>
+</html>

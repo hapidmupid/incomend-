@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#b91c1c">
+  <title>Masuk · Incomend</title>
+  <link rel="stylesheet" href="css/global.css?v=3">
+  <link rel="stylesheet" href="css/components.css?v=3">
+  <link rel="stylesheet" href="css/auth.css?v=3">
+</head>
+<body>
+  <main class="auth-page">
+    <section class="auth-visual" aria-label="Tentang Incomend">
+      <a class="public-brand" href="index.html" data-home-link>
+        <span class="brand-mark" data-icon="logo"></span><span>Incomend</span>
+      </a>
+      <div class="auth-visual-content">
+        <span class="eyebrow" style="background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#fee2e2">Inventaris tanpa batasan kertas</span>
+        <h1>Kelola dan pinjam dalam satu alur.</h1>
+        <p>Status yang transparan, persetujuan yang cepat, serta pencatatan yang konsisten untuk seluruh civitas kampus.</p>
+      </div>
+      <div class="auth-quote">“Incomend membantu proses peminjaman menjadi lebih cepat, akurat, dan mudah dipantau oleh semua pihak.”</div>
+    </section>
+
+    <section class="auth-main">
+      <div class="auth-card">
+        <a class="public-brand auth-mobile-brand" href="index.html" data-home-link>
+          <span class="brand-mark" data-icon="logo"></span><span>Incomend</span>
+        </a>
+        <div class="alert hidden" data-session-notice></div>
+        <h2>Selamat datang kembali</h2>
+        <p class="auth-subtitle">Masuk menggunakan username atau email akun Anda.</p>
+
+        <form id="login-form" novalidate>
+          <div class="form-group">
+            <label class="form-label required" for="identifier">Username atau email</label>
+            <div class="input-wrap">
+              <span data-icon="at"></span>
+              <input class="form-control" id="identifier" name="identifier" type="text" autocomplete="username" placeholder="contoh: galang">
+            </div>
+            <p class="field-error" data-error-for="identifier"></p>
+          </div>
+          <div class="form-group">
+            <label class="form-label required" for="password">Kata sandi</label>
+            <div class="input-wrap">
+              <span data-icon="lock"></span>
+              <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" placeholder="Masukkan kata sandi">
+              <button class="input-action" type="button" data-password-toggle="password" aria-label="Tampilkan kata sandi"><span data-icon="eye"></span></button>
+            </div>
+            <p class="field-error" data-error-for="password"></p>
+          </div>
+          <button class="btn btn-primary btn-lg btn-block auth-submit" type="submit">Masuk ke Incomend <span data-icon="arrowRight"></span></button>
+        </form>
+
+        <p class="auth-switch">Belum memiliki akun? <a href="register.html">Daftar sebagai peminjam</a></p>
+        <div class="divider">Akun demo</div>
+        <div class="demo-accounts" data-demo-accounts aria-label="Pilih akun demo"></div>
+        <p class="field-hint" style="text-align:center;margin-top:10px">Klik akun demo untuk mengisi kredensial otomatis.</p>
+      </div>
+    </section>
+  </main>
+  <div class="toast-region" aria-live="polite"></div>
+  <script type="module" src="js/pages/auth-pages.js"></script>
+</body>
+</html>
