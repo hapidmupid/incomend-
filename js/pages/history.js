@@ -95,7 +95,8 @@ if (layout) {
           <div><dt>Tanggal kembali</dt><dd>${formatDate(borrowing.return_date)}</dd></div>
         </dl>
         ${borrowing.reason ? `<div class="alert alert-danger" style="margin-top:16px">${icon("info")}<div><strong>Alasan ${borrowing.status === "Rejected" ? "penolakan" : "pembatalan"}</strong><br>${escapeHTML(borrowing.reason)}</div></div>` : ""}
-        ${borrowing.return_record ? `<div class="alert" style="margin-top:16px">${icon("checkCircle")}<div><strong>Pengembalian tervalidasi</strong><br>Kondisi akhir: ${escapeHTML(borrowing.return_record.condition)}</div></div>` : ""}`,
+        ${borrowing.return_record ? `<div class="alert" style="margin-top:16px">${icon("checkCircle")}<div><strong>Pengembalian tervalidasi</strong><br>Kondisi akhir: ${escapeHTML(borrowing.return_record.condition)}</div></div>` : ""}
+        ${borrowing.sanctions?.length ? `<div style="margin-top:16px"><strong>Sanksi Terkait</strong><div class="sanction-list">${borrowing.sanctions.map((entry) => `<div class="sanction-card"><div class="sanction-card-top">${statusBadge(entry.type)} ${statusBadge(entry.status)}</div><p>${escapeHTML(entry.note)}</p></div>`).join("")}</div></div>` : ""}`,
       footer: `<button class="btn btn-secondary" type="button" data-modal-close>Tutup</button>`,
       large: true
     });

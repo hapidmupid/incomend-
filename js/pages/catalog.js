@@ -1,5 +1,5 @@
 import { initLayout, pageHeading } from "../components/layout.js";
-import { createBorrowing, createItem, getItems, softDeleteItem, toggleItemStatus, updateItem } from "../services/api.js";
+import { createBorrowing, createItem, getItems, getUserSanctionSummary, softDeleteItem, toggleItemStatus, updateItem } from "../services/api.js";
 import { urlFor } from "../services/auth.js";
 import { formValues, isFasilkomInstitution, todayISO, validateDateRange, validateQuantity } from "../utils/validator.js";
 import {
@@ -11,6 +11,7 @@ import {
   icon,
   itemEmoji,
   openModal,
+  sanctionBannerHTML,
   showFormErrors,
   showToast,
   statusBadge
@@ -26,12 +27,15 @@ if (layout) {
   const query = new URLSearchParams(window.location.search).get("q") || "";
   const state = { search: query, status: "all" };
 
+  const sanctionSummary = role === "peminjam" ? getUserSanctionSummary(user.id_account) : null;
+
   content.innerHTML = `
     ${pageHeading(
       title,
       isManager ? "Tambah, perbarui, dan atur ketersediaan inventaris." : "Temukan perlengkapan olahraga dan lihat ketersediaannya.",
       isManager ? `<button class="btn btn-primary" type="button" data-action="add">${icon("plus")} Tambah Barang</button>` : ""
     )}
+    <div id="catalog-sanction-banner">${sanctionBannerHTML(sanctionSummary)}</div>
     <section class="toolbar">
       <div class="toolbar-filters">
         <label class="search-field">
@@ -55,9 +59,13 @@ if (layout) {
 
   function cardActions(item) {
     if (role === "peminjam") {
+      const currentSummary = getUserSanctionSummary(user.id_account);
+      const unavailable = item.status !== "Available" || item.quantity < 1;
+      const blocked = currentSummary.isBlocked;
+      const label = blocked ? "Akun Dibatasi" : unavailable ? "Tidak Tersedia" : "Pinjam";
       return `<div class="card-actions">
         <button class="btn btn-secondary btn-sm" type="button" data-action="detail" data-id="${escapeAttribute(item.id_item)}">${icon("eye")} Detail</button>
-        <button class="btn btn-primary btn-sm" type="button" data-action="borrow" data-id="${escapeAttribute(item.id_item)}" ${item.status !== "Available" || item.quantity < 1 ? "disabled" : ""}>${icon("clipboard")} ${item.status === "Available" && item.quantity > 0 ? "Pinjam" : "Tidak Tersedia"}</button>
+        <button class="btn btn-primary btn-sm" type="button" data-action="borrow" data-id="${escapeAttribute(item.id_item)}" ${unavailable || blocked ? "disabled" : ""}>${icon("clipboard")} ${label}</button>
       </div>`;
     }
     if (role === "ketum") {
@@ -110,6 +118,7 @@ if (layout) {
   }
 
   function showDetail(item) {
+    const canBorrow = role === "peminjam" && item.status === "Available" && item.quantity > 0 && !getUserSanctionSummary(user.id_account).isBlocked;
     openModal({
       title: "Detail Barang",
       description: "Informasi inventaris terbaru.",
@@ -118,6 +127,7 @@ if (layout) {
         <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px"><div><h3 style="margin-bottom:4px">${escapeHTML(item.item_name)}</h3><p class="text-muted text-sm mb-0">ID: ${escapeHTML(item.id_item)}</p></div>${statusBadge(item.status)}</div>
         <p class="text-muted text-sm">${escapeHTML(item.description)}</p>
         <dl class="detail-list"><div><dt>Jumlah stok</dt><dd>${item.quantity} barang</dd></div></dl>`,
+      footer: `<button class="btn btn-secondary" type="button" data-modal-close>Tutup</button>${canBorrow ? `<button class="btn btn-primary" type="button" data-detail-borrow>Pinjam Barang</button>` : ""}`,
       footer: `<button class="btn btn-secondary" type="button" data-modal-close>Tutup</button>${role === "peminjam" && item.status === "Available" && item.quantity > 0 ? `<button class="btn btn-primary" type="button" data-detail-borrow>Pinjam Barang</button>` : ""}`,
       onOpen: (overlay, close) => {
         overlay.querySelector("[data-detail-borrow]")?.addEventListener("click", () => {
@@ -312,6 +322,11 @@ if (layout) {
   });
 
   renderItems();
-  window.addEventListener("incomend:datachange", renderItems);
-  window.addEventListener("storage", renderItems);
+  const refreshCatalog = () => {
+    const banner = content.querySelector("#catalog-sanction-banner");
+    if (banner && role === "peminjam") banner.innerHTML = sanctionBannerHTML(getUserSanctionSummary(user.id_account));
+    renderItems();
+  };
+  window.addEventListener("incomend:datachange", refreshCatalog);
+  window.addEventListener("storage", refreshCatalog);
 }

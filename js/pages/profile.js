@@ -1,17 +1,19 @@
 import { initLayout, pageHeading, roleLabel } from "../components/layout.js";
-import { updateOwnProfile } from "../services/api.js";
+import { getUserSanctionSummary, updateOwnProfile } from "../services/api.js";
 import { logout, setFlash, urlFor } from "../services/auth.js";
 import { formValues, validateAccount } from "../utils/validator.js";
-import { confirmDialog, escapeAttribute, escapeHTML, formatDate, icon, initials, showFormErrors, showToast } from "../utils/ui.js";
+import { confirmDialog, escapeAttribute, escapeHTML, formatDate, icon, initials, sanctionBannerHTML, showFormErrors, showToast, statusBadge } from "../utils/ui.js";
 
 const role = document.body.dataset.role;
 const layout = initLayout({ title: "Profil Saya", active: "profile", expectedRole: role });
 
 if (layout) {
   const { user, content } = layout;
+  const sanctionSummary = role === "peminjam" ? getUserSanctionSummary(user.id_account) : null;
 
   content.innerHTML = `
     ${pageHeading("Profil Saya", "Lihat dan perbarui informasi akun yang digunakan di Incomend.")}
+    ${sanctionBannerHTML(sanctionSummary)}
     <div class="two-column">
       <section class="card">
         <div class="card-header"><div><h2>Informasi Akun</h2><p class="text-muted text-sm mb-0">Pastikan data Anda selalu akurat.</p></div></div>
@@ -35,8 +37,10 @@ if (layout) {
           <dl class="detail-list" style="grid-template-columns:1fr">
             <div><dt>ID Akun</dt><dd>${escapeHTML(user.id_account)}</dd></div>
             <div><dt>Terdaftar sejak</dt><dd>${formatDate(user.created_at)}</dd></div>
+            ${sanctionSummary ? `<div><dt>Status Akun</dt><dd>${statusBadge(sanctionSummary.accountStatus)}</dd></div>` : ""}
           </dl>
         </section>
+        ${sanctionSummary?.allSanctions?.length ? `<section class="card card-body"><h3 style="font-size:1rem;margin-bottom:8px">Riwayat Sanksi</h3><div class="sanction-list">${sanctionSummary.allSanctions.map((entry) => `<div class="sanction-card"><div class="sanction-card-top">${statusBadge(entry.type)} ${statusBadge(entry.status)}</div><p>${escapeHTML(entry.note)}</p><div class="sanction-card-meta">${formatDate(entry.created_at, { short: true })}${entry.resolved_at ? ` · Selesai: ${escapeHTML(entry.resolution_note || "")}` : ""}</div></div>`).join("")}</div></section>` : ""}
         <section class="card card-body">
           <h3 style="font-size:1rem;margin-bottom:7px">Keamanan Sesi</h3>
           <p class="text-muted text-sm">Keluar dari akun jika Anda menggunakan perangkat bersama.</p>

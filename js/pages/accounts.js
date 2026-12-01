@@ -1,5 +1,12 @@
 import { initLayout, pageHeading, roleLabel } from "../components/layout.js";
-import { getBorrowingsDetailed, getUsersByRole, updateSarprasAccount } from "../services/api.js";
+import {
+  getBorrowingsDetailed,
+  getUserSanctionSummary,
+  getUsersByRole,
+  liftBorrowerBlacklist,
+  resolveSanction,
+  updateSarprasAccount
+} from "../services/api.js";
 import { formValues, validateAccount } from "../utils/validator.js";
 import {
   confirmDialog,
@@ -11,7 +18,8 @@ import {
   initials,
   openModal,
   showFormErrors,
-  showToast
+  showToast,
+  statusBadge
 } from "../utils/ui.js";
 
 const role = document.body.dataset.role;
@@ -62,20 +70,46 @@ if (layout) {
     }
 
     list.innerHTML = `<div class="table-responsive"><table class="data-table">
-      <thead><tr><th>Pengguna</th><th>Username</th><th>Organisasi</th><th>Terdaftar</th><th>Aksi</th></tr></thead>
-      <tbody>${entries.map((user) => `<tr>
+      <thead><tr><th>Pengguna</th><th>Username</th><th>Organisasi</th>${!isSarprasAccount ? "<th>Status Akun</th>" : ""}<th>Terdaftar</th><th>Aksi</th></tr></thead>
+      <tbody>${entries.map((user) => {
+        const summary = !isSarprasAccount ? getUserSanctionSummary(user.id_account) : null;
+        const statusCell = !isSarprasAccount ? `<td><div style="display:flex;flex-wrap:wrap;gap:6px">${statusBadge(summary.accountStatus)}${summary.activeReplacements.length ? statusBadge("Replacement") : ""}${summary.activeWarnings.length ? `<span class="badge badge-warning">${summary.activeWarnings.length} Peringatan</span>` : ""}</div></td>` : "";
+        return `<tr>
         <td><div class="user-cell"><span class="mini-avatar">${escapeHTML(initials(user.name))}</span><div><div class="table-primary">${escapeHTML(user.name)}</div><div class="table-secondary">${escapeHTML(user.email)}</div></div></div></td>
         <td>@${escapeHTML(user.username)}</td>
         <td>${escapeHTML(user.organization_name || "—")}</td>
+        ${statusCell}
         <td>${formatDate(user.created_at, { short: true })}</td>
         <td><div class="table-actions"><button class="btn btn-secondary btn-sm" type="button" data-action="detail" data-id="${escapeAttribute(user.id_account)}">${icon("eye")} Detail</button>${role === "ketum" && isSarprasAccount ? `<button class="btn btn-soft btn-sm" type="button" data-action="edit" data-id="${escapeAttribute(user.id_account)}">${icon("edit")} Edit</button>` : ""}</div></td>
-      </tr>`).join("")}</tbody>
+      </tr>`;
+      }).join("")}</tbody>
     </table></div>`;
   }
 
   function showDetail(user) {
     const stats = accountRole === "peminjam" ? borrowingStats(user.id_account) : null;
-    openModal({
+    const summary = accountRole === "peminjam" ? getUserSanctionSummary(user.id_account) : null;
+    const sanctionMarkup = summary ? `
+      <div style="margin-top:20px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+          <h3 style="font-size:1rem;margin:0">Status &amp; Riwayat Sanksi</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            ${statusBadge(summary.accountStatus)}
+            ${summary.isBlacklisted ? `<button class="btn btn-primary btn-sm" type="button" data-lift-blacklist>${icon("check")} Cabut Blacklist</button>` : ""}
+          </div>
+        </div>
+        ${summary.allSanctions.length ? `<div class="sanction-list">${summary.allSanctions.map((entry) => `
+          <div class="sanction-card">
+            <div class="sanction-card-top">
+              <div style="display:flex;gap:6px;flex-wrap:wrap">${statusBadge(entry.type)} ${statusBadge(entry.status)}</div>
+              ${entry.status === "Active" && entry.type === "Replacement" ? `<button class="btn btn-primary btn-sm" type="button" data-resolve-replacement="${escapeAttribute(entry.id_sanction)}">${icon("check")} Konfirmasi Barang Diganti</button>` : ""}
+            </div>
+            <p>${escapeHTML(entry.note)}</p>
+            <div class="sanction-card-meta">Dicatat: ${formatDate(entry.created_at, { short: true })}${entry.due_date ? ` · Batas ganti: ${formatDate(entry.due_date, { short: true })}` : ""}${entry.resolved_at ? ` · Diselesaikan oleh ${escapeHTML(entry.resolved_by || "Pengurus")} (${escapeHTML(entry.resolution_note || "")})` : ""}</div>
+          </div>`).join("")}</div>` : `<p class="text-muted text-sm mb-0">Tidak ada catatan pelanggaran atau sanksi pada akun ini.</p>`}
+      </div>` : "";
+
+    const modal = openModal({
       title: "Detail Akun",
       description: `Informasi akun ${roleLabel(user.role)}.`,
       body: `
@@ -86,9 +120,51 @@ if (layout) {
           <div><dt>ID Akun</dt><dd>${escapeHTML(user.id_account)}</dd></div>
           <div><dt>Terdaftar</dt><dd>${formatDate(user.created_at)}</dd></div>
         </dl>
-        ${stats ? `<div class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-top:18px"><div class="card card-body"><p class="stat-label">Total</p><p class="stat-value" style="font-size:1.5rem">${stats.total}</p></div><div class="card card-body"><p class="stat-label">Aktif</p><p class="stat-value" style="font-size:1.5rem">${stats.active}</p></div><div class="card card-body"><p class="stat-label">Selesai</p><p class="stat-value" style="font-size:1.5rem">${stats.completed}</p></div></div>` : ""}`,
+        ${stats ? `<div class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-top:18px"><div class="card card-body"><p class="stat-label">Total</p><p class="stat-value" style="font-size:1.5rem">${stats.total}</p></div><div class="card card-body"><p class="stat-label">Aktif</p><p class="stat-value" style="font-size:1.5rem">${stats.active}</p></div><div class="card card-body"><p class="stat-label">Selesai</p><p class="stat-value" style="font-size:1.5rem">${stats.completed}</p></div></div>` : ""}
+        ${sanctionMarkup}`,
       footer: `<button class="btn btn-secondary" type="button" data-modal-close>Tutup</button>`,
-      large: Boolean(stats)
+      large: Boolean(stats),
+      onOpen: (overlay, close) => {
+        overlay.querySelector("[data-lift-blacklist]")?.addEventListener("click", async () => {
+          const note = await confirmDialog({
+            title: "Cabut Status Blacklist?",
+            message: `Akun ${user.name} akan diaktifkan kembali sehingga dapat meminjam barang.`,
+            confirmText: "Yakin, pulihkan akun",
+            reasonLabel: "Alasan / Catatan Pemulihan",
+            reasonPlaceholder: "Contoh: Peminjam sudah menyelesaikan kewajiban dan berkomitmen tepat waktu",
+            reasonRequired: true
+          });
+          if (!note) return;
+          try {
+            liftBorrowerBlacklist(user.id_account, note);
+            close();
+            render();
+            showToast(`Status Blacklist ${user.name} telah dicabut.`);
+          } catch (error) { showToast(error.message, "error"); }
+        });
+
+        overlay.querySelectorAll("[data-resolve-replacement]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const sanctionId = btn.dataset.resolveReplacement;
+            const note = await confirmDialog({
+              title: "Konfirmasi Penggantian Barang?",
+              message: "Pastikan peminjam telah menyerahkan barang pengganti yang sesuai dengan barang yang dipinjam (bukan uang). Stok katalog akan dipulihkan otomatis.",
+              confirmText: "Ya, barang sudah diganti",
+              reasonLabel: "Catatan Barang Pengganti",
+              reasonPlaceholder: "Contoh: Barang pengganti baru sudah diterima dalam kondisi baik",
+              reasonRequired: true,
+              defaultReason: "Barang pengganti sesuai jenis dan spesifikasi sudah diterima"
+            });
+            if (!note) return;
+            try {
+              resolveSanction(sanctionId, note);
+              close();
+              render();
+              showToast("Penggantian barang dikonfirmasi dan stok telah dipulihkan.");
+            } catch (error) { showToast(error.message, "error"); }
+          });
+        });
+      }
     });
   }
 

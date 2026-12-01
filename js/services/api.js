@@ -68,6 +68,102 @@ function borrowingCode(id) {
   return id.replace(/^BRW-/, "").slice(-10).toUpperCase();
 }
 
+function addDaysISO(dateText, days) {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(dateText) ? new Date(`${dateText}T00:00:00`) : new Date();
+  base.setDate(base.getDate() + days);
+  const offset = base.getTimezoneOffset();
+  return new Date(base.getTime() - offset * 60_000).toISOString().slice(0, 10);
+}
+
+function inferConditionLevel(finalCondition, explicitLevel = null) {
+  if (["Baik", "Rusak Ringan", "Rusak Berat"].includes(explicitLevel)) return explicitLevel;
+  const text = clean(finalCondition).toLowerCase();
+  if (text.includes("rusak berat") || text.includes("tidak layak") || text.includes("hilang")) return "Rusak Berat";
+  if (text.includes("rusak ringan") || text.includes("lecet") || text.includes("minor")) return "Rusak Ringan";
+  return "Baik";
+}
+
+function createSanctionRecord(database, { idAccount, idBorrowing, type, reasonType, condition, detail = null, item = null, note, dueDate = null }) {
+  const sanction = {
+    id_sanction: createId("SNC"),
+    id_account: idAccount,
+    id_borrowing: idBorrowing,
+    type,
+    reason_type: reasonType,
+    condition,
+    item_id: detail?.id_item || item?.id_item || null,
+    item_name: item?.item_name || detail?.item_name || "",
+    quantity: Number(detail?.quantity || 0),
+    note,
+    due_date: dueDate,
+    status: "Active",
+    created_at: new Date().toISOString(),
+    resolved_at: null,
+    resolved_by: null,
+    resolution_note: null
+  };
+  database.sanctions.push(sanction);
+  return sanction;
+}
+
+function applyLateBlacklistInTx(database, borrowing, actualDate = todayISO()) {
+  if (!borrowing?.return_date || actualDate <= borrowing.return_date) return null;
+  const alreadyBlacklisted = database.sanctions.some((entry) => (
+    entry.id_borrowing === borrowing.id_borrowing && entry.type === "Blacklist" && entry.status === "Active"
+  ));
+  if (alreadyBlacklisted) return null;
+
+  const borrower = database.users.find((entry) => entry.id_account === borrowing.id_account);
+  if (borrower) {
+    borrower.account_status = "Blacklisted";
+    borrower.updated_at = new Date().toISOString();
+  }
+
+  const detail = database.borrowing_details.find((entry) => entry.id_borrowing === borrowing.id_borrowing) || null;
+  const item = detail ? database.items.find((entry) => entry.id_item === detail.id_item) || null : null;
+  return createSanctionRecord(database, {
+    idAccount: borrowing.id_account,
+    idBorrowing: borrowing.id_borrowing,
+    type: "Blacklist",
+    reasonType: "Keterlambatan",
+    condition: "Terlambat",
+    detail,
+    item,
+    note: `Keterlambatan pengembalian melewati batas tanggal ${borrowing.return_date}. Akun otomatis terkena Blacklist.`
+  });
+}
+
+function summarizeUserSanctions(database, userId) {
+  const user = database.users.find((entry) => entry.id_account === userId);
+  const allSanctions = (database.sanctions || [])
+    .filter((entry) => entry.id_account === userId)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const activeBlacklist = allSanctions.filter((entry) => entry.type === "Blacklist" && entry.status === "Active");
+  const activeReplacements = allSanctions.filter((entry) => entry.type === "Replacement" && entry.status === "Active");
+  const activeWarnings = allSanctions.filter((entry) => entry.type === "Warning" && entry.status === "Active");
+  const isBlacklisted = user?.account_status === "Blacklisted" || activeBlacklist.length > 0;
+  const isBlocked = isBlacklisted || activeReplacements.length > 0;
+
+  let blockReason = "";
+  if (isBlacklisted) {
+    blockReason = "Akun Anda berstatus Blacklist akibat keterlambatan pengembalian dan tidak dapat mengajukan peminjaman baru.";
+  } else if (activeReplacements.length > 0) {
+    const first = activeReplacements[0];
+    blockReason = `Anda memiliki kewajiban mengganti ${first.quantity} ${first.item_name || "barang"} akibat kerusakan berat (wajib barang yang sesuai, tidak menggunakan uang).`;
+  }
+
+  return {
+    accountStatus: isBlacklisted ? "Blacklisted" : "Active",
+    isBlacklisted,
+    activeBlacklist,
+    activeReplacements,
+    activeWarnings,
+    allSanctions,
+    isBlocked,
+    blockReason
+  };
+}
+
 export function getItems({ includeDeleted = false } = {}) {
   return getAll("items")
     .filter((item) => includeDeleted || item.status !== "Deleted")
@@ -174,7 +270,8 @@ export function getBorrowingsDetailed({ userId = null, statuses = null } = {}) {
           ...detail,
           item: database.items.find((item) => item.id_item === detail.id_item) || null
         })),
-      return_record: database.returns.find((entry) => entry.id_borrowing === borrowing.id_borrowing) || null
+      return_record: database.returns.find((entry) => entry.id_borrowing === borrowing.id_borrowing) || null,
+      sanctions: (database.sanctions || []).filter((entry) => entry.id_borrowing === borrowing.id_borrowing)
     }))
     .sort((a, b) => new Date(b.created_at || b.borrowing_date) - new Date(a.created_at || a.borrowing_date));
 }
@@ -185,6 +282,7 @@ export function getBorrowingsForCurrentUser(options = {}) {
 }
 
 export function createBorrowing(payload) {
+  syncOverdueSanctions();
   const user = assertRole("peminjam");
   const itemId = clean(payload.id_item);
   const quantity = Number(payload.quantity);
@@ -195,6 +293,11 @@ export function createBorrowing(payload) {
   const purpose = clean(payload.purpose) || "Keperluan kegiatan UKM Olahraga MACO";
   const nim = clean(payload.nim) || clean(user.nim) || "232410101050";
   const phone = clean(payload.phone) || clean(user.phone) || "081234567890";
+
+  const sanctionSummary = summarizeUserSanctions(readDatabase(), user.id_account);
+  if (sanctionSummary.isBlocked) {
+    throw new Error(sanctionSummary.blockReason);
+  }
 
   if (!itemId) throw new Error("Barang wajib dipilih.");
   if (!borrowingDate || !returnDate) throw new Error("Tanggal pinjam dan kembali wajib diisi.");
@@ -324,10 +427,11 @@ export function confirmReturn(id, condition) {
     if (borrowing.status !== "Approved") throw new Error("Pengembalian hanya dapat dikonfirmasi untuk peminjaman yang disetujui.");
     if (database.returns.some((entry) => entry.id_borrowing === id)) throw new Error("Pengembalian sudah dikonfirmasi sebelumnya.");
 
+    const actualReturnDate = todayISO();
     const returnRecord = {
       id_return: createId("RTN"),
       id_borrowing: id,
-      return_date: todayISO(),
+      return_date: actualReturnDate,
       condition: returnedCondition,
       status: "Waiting Validation",
       created_at: new Date().toISOString()
@@ -336,8 +440,17 @@ export function confirmReturn(id, condition) {
     borrowing.status = "Returned";
     borrowing.updated_at = new Date().toISOString();
     releaseBorrowingStock(database, borrowing);
-    return { borrowing, returnRecord };
+    const lateSanction = applyLateBlacklistInTx(database, borrowing, actualReturnDate);
+    return { borrowing, returnRecord, lateSanction };
   });
+
+  if (result.lateSanction) {
+    sendEmail({
+      idAccount: user.id_account,
+      title: "Akun terkena Blacklist (Keterlambatan)",
+      message: `Pengembalian peminjaman #${borrowingCode(id)} melewati batas tanggal ${result.borrowing.return_date}. Akun Anda otomatis terkena status Blacklist.`
+    });
+  }
 
   sendEmailToRole("sarpras", {
     title: "Pengembalian perlu divalidasi",
@@ -346,8 +459,10 @@ export function confirmReturn(id, condition) {
   return result;
 }
 
-export function validateReturn(id, finalCondition = "") {
+export function validateReturn(id, finalCondition = "", options = {}) {
   assertRole("sarpras");
+  const conditionLevel = inferConditionLevel(finalCondition, options.conditionLevel);
+
   const result = transaction((database) => {
     const borrowing = database.borrowings.find((entry) => entry.id_borrowing === id);
     if (!borrowing) throw new Error("Peminjaman tidak ditemukan.");
@@ -355,20 +470,81 @@ export function validateReturn(id, finalCondition = "") {
     const returnRecord = database.returns.find((entry) => entry.id_borrowing === id);
     if (!returnRecord || returnRecord.status !== "Waiting Validation") throw new Error("Data pengembalian belum siap divalidasi.");
 
-    const condition = clean(finalCondition);
-    if (condition) returnRecord.condition = condition;
+    const condition = clean(finalCondition) || conditionLevel;
+    returnRecord.condition = condition;
+    returnRecord.condition_level = conditionLevel;
     returnRecord.status = "Validated";
     returnRecord.validated_at = new Date().toISOString();
     releaseBorrowingStock(database, borrowing);
+
+    const detail = database.borrowing_details.find((entry) => entry.id_borrowing === id) || null;
+    const item = detail ? database.items.find((entry) => entry.id_item === detail.id_item) || null : null;
+    const lateSanction = applyLateBlacklistInTx(database, borrowing, returnRecord.return_date || todayISO());
+    let damageSanction = null;
+
+    if (conditionLevel === "Rusak Ringan") {
+      damageSanction = createSanctionRecord(database, {
+        idAccount: borrowing.id_account,
+        idBorrowing: id,
+        type: "Warning",
+        reasonType: "Kerusakan Ringan",
+        condition: conditionLevel,
+        detail,
+        item,
+        note: `Peringatan kerusakan ringan (${condition}). Barang masih dapat digunakan sebagaimana mestinya.`
+      });
+    } else if (conditionLevel === "Rusak Berat") {
+      if (item && detail && item.status !== "Deleted") {
+        // Barang rusak berat tidak layak pakai sehingga ditarik dari stok tersedia hingga diganti.
+        item.quantity = Math.max(0, Number(item.quantity) - Number(detail.quantity));
+        if (item.quantity === 0) item.status = "Unavailable";
+        item.updated_at = new Date().toISOString();
+      }
+      const dueDate = addDaysISO(todayISO(), 7);
+      damageSanction = createSanctionRecord(database, {
+        idAccount: borrowing.id_account,
+        idBorrowing: id,
+        type: "Replacement",
+        reasonType: "Kerusakan Berat",
+        condition: conditionLevel,
+        detail,
+        item,
+        dueDate,
+        note: `Kerusakan berat (${condition}). Peminjam wajib mengganti ${detail?.quantity || 1} unit ${item?.item_name || "barang"} yang sesuai dengan yang dipinjam (tidak menggunakan uang) paling lambat ${dueDate}.`
+      });
+    }
+
     borrowing.status = "Validated";
     borrowing.updated_at = new Date().toISOString();
-    return { borrowing, returnRecord };
+    return { borrowing, returnRecord, lateSanction, damageSanction };
   });
+
+  if (result.lateSanction) {
+    sendEmail({
+      idAccount: result.borrowing.id_account,
+      title: "Akun terkena Blacklist (Keterlambatan)",
+      message: `Pengembalian peminjaman #${borrowingCode(id)} melewati batas tanggal pengembalian. Akun Anda otomatis terkena status Blacklist.`
+    });
+  }
+
+  if (result.damageSanction?.type === "Warning") {
+    sendEmail({
+      idAccount: result.borrowing.id_account,
+      title: "Peringatan: Kerusakan Ringan Barang",
+      message: `Pada pengembalian #${borrowingCode(id)} ditemukan kerusakan ringan (${result.returnRecord.condition}). Peringatan resmi telah dicatat pada akun Anda.`
+    });
+  } else if (result.damageSanction?.type === "Replacement") {
+    sendEmail({
+      idAccount: result.borrowing.id_account,
+      title: "Sanksi Wajib Ganti Barang (Kerusakan Berat)",
+      message: `Barang pada peminjaman #${borrowingCode(id)} mengalami kerusakan berat dan tidak layak pakai. Anda wajib mengganti dengan barang yang sesuai (${result.damageSanction.quantity} ${result.damageSanction.item_name}) tanpa diganti uang sebelum ${result.damageSanction.due_date}.`
+    });
+  }
 
   sendEmail({
     idAccount: result.borrowing.id_account,
     title: "Pengembalian telah divalidasi",
-    message: `Pengembalian peminjaman #${borrowingCode(id)} telah divalidasi oleh Sarpras. Terima kasih.`
+    message: `Pengembalian peminjaman #${borrowingCode(id)} telah divalidasi oleh Sarpras (${conditionLevel}). Terima kasih.`
   });
   return result;
 }
@@ -471,4 +647,141 @@ export function markAllNotificationsRead() {
     });
     return count;
   });
+}
+
+export function syncOverdueSanctions() {
+  const snapshot = readDatabase();
+  const today = todayISO();
+  const pendingOverdue = snapshot.borrowings.filter((borrowing) => (
+    borrowing.status === "Approved"
+    && borrowing.return_date
+    && borrowing.return_date < today
+    && !(snapshot.sanctions || []).some((entry) => (
+      entry.id_borrowing === borrowing.id_borrowing && entry.type === "Blacklist" && entry.status === "Active"
+    ))
+  ));
+  if (!pendingOverdue.length) return [];
+
+  const created = transaction((database) => {
+    const newlyCreated = [];
+    database.borrowings.forEach((borrowing) => {
+      if (borrowing.status !== "Approved") return;
+      const sanction = applyLateBlacklistInTx(database, borrowing, today);
+      if (sanction) newlyCreated.push({ sanction, borrowing });
+    });
+    return newlyCreated;
+  });
+
+  created.forEach(({ borrowing }) => {
+    sendEmail({
+      idAccount: borrowing.id_account,
+      title: "Akun terkena Blacklist (Terlambat Mengembalikan)",
+      message: `Batas pengembalian peminjaman #${borrowingCode(borrowing.id_borrowing)} (${borrowing.return_date}) telah terlewati. Akun Anda otomatis terkena status Blacklist.`
+    });
+  });
+
+  return created.map((entry) => entry.sanction);
+}
+
+export function getSanctions({ userId = null, activeOnly = false } = {}) {
+  return (getAll("sanctions") || [])
+    .filter((entry) => !userId || entry.id_account === userId)
+    .filter((entry) => !activeOnly || entry.status === "Active")
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+}
+
+export function getUserSanctionSummary(userId) {
+  return summarizeUserSanctions(readDatabase(), userId);
+}
+
+export function resolveSanction(sanctionId, resolutionNote = "") {
+  const actor = assertUser();
+  if (!["sarpras", "ketum"].includes(actor.role)) {
+    throw new Error("Hanya Sarpras atau Ketua Umum yang dapat menyelesaikan sanksi.");
+  }
+  const cleanNote = clean(resolutionNote);
+
+  const result = transaction((database) => {
+    const sanction = (database.sanctions || []).find((entry) => entry.id_sanction === sanctionId);
+    if (!sanction) throw new Error("Data sanksi tidak ditemukan.");
+    if (sanction.status === "Resolved") throw new Error("Sanksi ini sudah diselesaikan sebelumnya.");
+
+    const now = new Date().toISOString();
+    sanction.status = "Resolved";
+    sanction.resolved_at = now;
+    sanction.resolved_by = actor.name;
+    sanction.resolution_note = cleanNote || (sanction.type === "Replacement"
+      ? "Barang pengganti yang sesuai telah diterima oleh Sarpras."
+      : "Sanksi telah diselesaikan.");
+
+    if (sanction.type === "Replacement" && sanction.item_id && sanction.quantity > 0) {
+      const item = database.items.find((entry) => entry.id_item === sanction.item_id);
+      if (item && item.status !== "Deleted") {
+        item.quantity = Number(item.quantity) + Number(sanction.quantity);
+        if (item.quantity > 0) item.status = "Available";
+        item.updated_at = now;
+      }
+    }
+
+    if (sanction.type === "Blacklist") {
+      const hasOtherBlacklist = database.sanctions.some((entry) => (
+        entry.id_account === sanction.id_account && entry.id_sanction !== sanction.id_sanction && entry.type === "Blacklist" && entry.status === "Active"
+      ));
+      if (!hasOtherBlacklist) {
+        const borrower = database.users.find((entry) => entry.id_account === sanction.id_account);
+        if (borrower) {
+          borrower.account_status = "Active";
+          borrower.updated_at = now;
+        }
+      }
+    }
+
+    return sanction;
+  });
+
+  sendEmail({
+    idAccount: result.id_account,
+    title: result.type === "Replacement" ? "Penggantian barang dikonfirmasi" : "Status sanksi diperbarui",
+    message: result.type === "Replacement"
+      ? `Penggantian ${result.quantity} ${result.item_name} telah dikonfirmasi oleh ${actor.name}. Kewajiban ganti barang Anda telah selesai.`
+      : `Sanksi pada akun Anda telah diselesaikan oleh ${actor.name}. ${result.resolution_note}`
+  });
+
+  return result;
+}
+
+export function liftBorrowerBlacklist(accountId, resolutionNote = "") {
+  const actor = assertUser();
+  if (!["sarpras", "ketum"].includes(actor.role)) {
+    throw new Error("Hanya Sarpras atau Ketua Umum yang dapat memulihkan akun Blacklist.");
+  }
+  const cleanNote = clean(resolutionNote);
+  if (!cleanNote) throw new Error("Catatan pemulihan akun wajib diisi.");
+
+  const result = transaction((database) => {
+    const borrower = database.users.find((entry) => entry.id_account === accountId && entry.role === "peminjam");
+    if (!borrower) throw new Error("Akun peminjam tidak ditemukan.");
+
+    const now = new Date().toISOString();
+    borrower.account_status = "Active";
+    borrower.updated_at = now;
+
+    (database.sanctions || []).forEach((entry) => {
+      if (entry.id_account === accountId && entry.type === "Blacklist" && entry.status === "Active") {
+        entry.status = "Resolved";
+        entry.resolved_at = now;
+        entry.resolved_by = actor.name;
+        entry.resolution_note = cleanNote;
+      }
+    });
+
+    return borrower;
+  });
+
+  sendEmail({
+    idAccount: accountId,
+    title: "Status Blacklist dicabut",
+    message: `Akun Anda telah dipulihkan menjadi Aktif oleh ${actor.name}. Catatan: ${cleanNote}`
+  });
+  return result;
 }

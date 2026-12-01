@@ -103,7 +103,13 @@ export const STATUS_LABELS = Object.freeze({
   Cancelled: "Dibatalkan",
   Returned: "Menunggu Validasi",
   Validated: "Selesai",
-  "Waiting Validation": "Menunggu Validasi"
+  "Waiting Validation": "Menunggu Validasi",
+  Active: "Aktif",
+  Blacklisted: "Blacklist",
+  Blacklist: "Blacklist",
+  Warning: "Peringatan",
+  Replacement: "Wajib Ganti Barang",
+  Resolved: "Selesai"
 });
 
 export function statusLabel(status) {
@@ -276,4 +282,21 @@ export function emptyState({ iconName = "inbox", title, message, action = "" }) 
 
 export function borrowingNumber(id) {
   return `#${String(id || "").replace(/^BRW-/, "").slice(-10).toUpperCase()}`;
+}
+
+export function sanctionBannerHTML(summary) {
+  if (!summary) return "";
+  const parts = [];
+  if (summary.isBlacklisted) {
+    const latest = summary.activeBlacklist[0];
+    parts.push(`<div class="alert alert-danger" style="margin-bottom:18px">${icon("alert")}<div><strong>Akun Berstatus Blacklist</strong><br>${escapeHTML(latest?.note || "Akun Anda diblokir otomatis akibat keterlambatan pengembalian dan tidak dapat mengajukan peminjaman baru. Hubungi pengurus Sarpras atau Ketum.")}</div></div>`);
+  }
+  if (summary.activeReplacements?.length) {
+    const items = summary.activeReplacements.map((entry) => `${entry.quantity} ${entry.item_name} (batas ${formatDate(entry.due_date, { short: true })})`).join(", ");
+    parts.push(`<div class="alert alert-danger" style="margin-bottom:18px">${icon("alert")}<div><strong>Kewajiban Penggantian Barang (Kerusakan Berat)</strong><br>Anda wajib mengganti barang yang rusak berat: <strong>${escapeHTML(items)}</strong>. Penggantian <strong>harus berupa barang yang sesuai</strong> dengan yang dipinjam (<strong>tidak menggunakan uang</strong>). Peminjaman baru dikunci hingga Sarpras mengonfirmasi penggantian.</div></div>`);
+  }
+  if (summary.activeWarnings?.length) {
+    parts.push(`<div class="alert alert-warning" style="margin-bottom:18px">${icon("info")}<div><strong>Catatan Peringatan (${summary.activeWarnings.length})</strong><br>${escapeHTML(summary.activeWarnings[0].note)}</div></div>`);
+  }
+  return parts.join("");
 }

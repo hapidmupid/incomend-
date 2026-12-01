@@ -1,13 +1,14 @@
 import { SEED_DATA } from "../config/seed.js";
 
 const DATABASE_KEY = "incomend_database_v1";
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 5;
 const COLLECTIONS = [
   "users",
   "items",
   "borrowings",
   "borrowing_details",
   "returns",
+  "sanctions",
   "notifications",
   "email_logs"
 ];
@@ -18,6 +19,7 @@ const ID_FIELDS = Object.freeze({
   borrowings: "id_borrowing",
   borrowing_details: "id_detail",
   returns: "id_return",
+  sanctions: "id_sanction",
   notifications: "id_notification",
   email_logs: "id_email"
 });
@@ -129,6 +131,10 @@ function normalizeDatabase(database) {
     normalized.returns = [];
     normalized.notifications = [];
     normalized.email_logs = [];
+  }
+  if (normalized.version < 5) {
+    // Versi 5: Muat ulang seeder lengkap beserta contoh data sanksi (Blacklist, Peringatan, Wajib Ganti Barang)
+    return clone(SEED_DATA);
   }
   normalized.version = DATABASE_VERSION;
   return normalized;

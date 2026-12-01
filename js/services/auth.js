@@ -102,6 +102,7 @@ export function register(payload) {
     password,
     role: "peminjam",
     organization_name: organizationName,
+    account_status: "Active",
     created_at: new Date().toISOString()
   };
   insert("users", user);

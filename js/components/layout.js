@@ -1,5 +1,5 @@
 import { consumeFlash, dashboardPath, getCurrentUser, logout, requireAuth, urlFor } from "../services/auth.js";
-import { getNotifications } from "../services/api.js";
+import { getNotifications, syncOverdueSanctions } from "../services/api.js";
 import { confirmDialog, escapeAttribute, escapeHTML, icon, initials, showToast } from "../utils/ui.js";
 import { checkSOPAcceptance, openSOPModal } from "../services/sop.js";
 
@@ -154,6 +154,7 @@ export function initLayout({ title, active, expectedRole = null }) {
   if (!user) return null;
 
   document.title = `${title} · Incomend`;
+  syncOverdueSanctions();
   const root = document.querySelector("#app") || document.body;
   root.innerHTML = shellMarkup(user, { title, active });
   bindShell(user);

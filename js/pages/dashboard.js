@@ -1,7 +1,7 @@
 import { initLayout } from "../components/layout.js";
-import { getBorrowingsDetailed, getItems, getUsersByRole } from "../services/api.js";
+import { getBorrowingsDetailed, getItems, getUserSanctionSummary, getUsersByRole } from "../services/api.js";
 import { urlFor } from "../services/auth.js";
-import { borrowingNumber, escapeAttribute, escapeHTML, formatDate, icon, statusBadge } from "../utils/ui.js";
+import { borrowingNumber, escapeAttribute, escapeHTML, formatDate, icon, sanctionBannerHTML, statusBadge } from "../utils/ui.js";
 
 const role = document.body.dataset.role;
 const layout = initLayout({ title: "Beranda", active: "dashboard", expectedRole: role });
@@ -66,7 +66,9 @@ if (layout) {
     const approved = ownBorrowings.filter((borrowing) => borrowing.status === "Approved");
     const completed = ownBorrowings.filter((borrowing) => borrowing.status === "Validated");
     const availableStock = items.filter((item) => item.status === "Available").reduce((total, item) => total + item.quantity, 0);
+    const sanctionSummary = getUserSanctionSummary(user.id_account);
     content.innerHTML = `
+      ${sanctionBannerHTML(sanctionSummary)}
       ${welcomeBanner({
         eyebrow: "Portal Peminjam",
         title: `${greeting}, ${user.name.split(" ")[0]}!`,

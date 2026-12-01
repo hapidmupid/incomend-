@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><title>Incomend Browser Smoke Test</title></head>
 <body data-result="running">Menjalankan pengujian...</body>
 <script type="module">
-  import { resetStorage, readDatabase } from "../js/services/storage.js";
+  import { resetStorage, readDatabase, transaction } from "../js/services/storage.js";
   import { login, logout, register } from "../js/services/auth.js";
   import {
     cancelBorrowing,
@@ -11,7 +11,11 @@
     createBorrowing,
     getBorrowingsDetailed,
     getItems,
+    getUserSanctionSummary,
+    liftBorrowerBlacklist,
+    resolveSanction,
     reviewBorrowing,
+    syncOverdueSanctions,
     validateReturn
   } from "../js/services/api.js";
   import { todayISO } from "../js/utils/validator.js";
@@ -60,6 +64,9 @@
 
   try {
     resetStorage();
+    const initialCounts = readDatabase();
+    const baseNotificationCount = initialCounts.notifications.length;
+    const baseEmailCount = initialCounts.email_logs.length;
     logout();
     await loadAppPage("index.html", ".hero");
     await loadAppPage("login.html", ".auth-page");
@@ -163,8 +170,8 @@
     const restoredItem = getItems().find((entry) => entry.id_item === itemId);
     assert(restoredItem.status === "Available", "Barang tidak kembali Available");
     assert(restoredItem.quantity === 3, "Stok barang tetap 3 setelah divalidasi");
-    assert(database.notifications.length === 5, `Jumlah notifikasi salah: ${database.notifications.length}`);
-    assert(database.email_logs.length === 5, `Jumlah email log salah: ${database.email_logs.length}`);
+    assert(database.notifications.length === baseNotificationCount + 5, `Jumlah notifikasi salah: ${database.notifications.length}`);
+    assert(database.email_logs.length === baseEmailCount + 5, `Jumlah email log salah: ${database.email_logs.length}`);
 
     await loadAppPages([
       "pages/sarpras/dashboard.html",
@@ -199,8 +206,86 @@
     ]);
     await loadAppPage(`pages/shared/surat-peminjaman.html?id=${encodeURIComponent(approved.id_borrowing)}`, ".letter-sheet");
 
+    // Uji Sanksi 1: Kerusakan Ringan -> Peringatan (barang masih layak pakai, tidak memblokir)
+    const minorBorrow = createBorrowing({ id_item: itemId, quantity: 1, institution_name: "Fakultas Ilmu Komputer", ...dates });
+    logout();
+    login("felix", "felix123");
+    reviewBorrowing(minorBorrow.id_borrowing, "Approved");
+    logout();
+    login("galang", "galang123");
+    confirmReturn(minorBorrow.id_borrowing, "Lecet ringan di permukaan");
+    logout();
+    login("jul", "jul123");
+    validateReturn(minorBorrow.id_borrowing, "Lecet ringan namun masih dapat dipakai semestinya", { conditionLevel: "Rusak Ringan" });
+    const afterMinor = getUserSanctionSummary("ACC-PEMINJAM-001");
+    assert(afterMinor.activeWarnings.length === 1, "Kerusakan ringan harus mencatat 1 peringatan");
+    assert(!afterMinor.isBlocked, "Kerusakan ringan tidak boleh memblokir peminjaman");
+    assert(getItems().find((entry) => entry.id_item === itemId).quantity === 3, "Stok barang rusak ringan harus tetap kembali tersedia");
+
+    // Uji Sanksi 2: Kerusakan Berat -> Wajib Ganti Barang Sesuai (tidak dengan uang), memblokir & menarik stok sampai diganti
+    logout();
+    login("galang", "galang123");
+    const heavyBorrow = createBorrowing({ id_item: itemId, quantity: 1, institution_name: "Fakultas Ilmu Komputer", ...dates });
+    logout();
+    login("felix", "felix123");
+    reviewBorrowing(heavyBorrow.id_borrowing, "Approved");
+    logout();
+    login("galang", "galang123");
+    confirmReturn(heavyBorrow.id_borrowing, "Sobek parah");
+    logout();
+    login("jul", "jul123");
+    validateReturn(heavyBorrow.id_borrowing, "Sobek parah tidak layak pakai", { conditionLevel: "Rusak Berat" });
+    const afterHeavy = getUserSanctionSummary("ACC-PEMINJAM-001");
+    assert(afterHeavy.activeReplacements.length === 1, "Kerusakan berat harus mencatat sanksi wajib ganti barang");
+    assert(afterHeavy.isBlocked, "Peminjam dengan tanggungan ganti barang harus diblokir");
+    assert(getItems().find((entry) => entry.id_item === itemId).quantity === 2, "Barang rusak berat tidak boleh masuk stok layak pakai sebelum diganti");
+    logout();
+    login("galang", "galang123");
+    let blockedByReplacement = false;
+    try {
+      createBorrowing({ id_item: itemId, quantity: 1, institution_name: "Fakultas Ilmu Komputer", ...dates });
+    } catch (_error) {
+      blockedByReplacement = true;
+    }
+    assert(blockedByReplacement, "Peminjam wajib ganti barang tidak boleh meminjam lagi");
+    logout();
+    login("jul", "jul123");
+    resolveSanction(afterHeavy.activeReplacements[0].id_sanction, "Diganti bola futsal baru yang sesuai");
+    assert(getItems().find((entry) => entry.id_item === itemId).quantity === 3, "Stok harus pulih setelah barang pengganti dikonfirmasi");
+
+    // Uji Sanksi 3: Keterlambatan -> Auto Blacklist
+    logout();
+    login("galang", "galang123");
+    const lateBorrow = createBorrowing({ id_item: itemId, quantity: 1, institution_name: "Fakultas Ilmu Komputer", ...dates });
+    logout();
+    login("felix", "felix123");
+    reviewBorrowing(lateBorrow.id_borrowing, "Approved");
+    transaction((db) => {
+      const target = db.borrowings.find((entry) => entry.id_borrowing === lateBorrow.id_borrowing);
+      target.borrowing_date = addDay(todayISO(), -3);
+      target.return_date = addDay(todayISO(), -1);
+      return target;
+    });
+    const overdueSanctions = syncOverdueSanctions();
+    assert(overdueSanctions.length === 1 && overdueSanctions[0].type === "Blacklist", "Keterlambatan harus memicu auto Blacklist");
+    const afterLate = getUserSanctionSummary("ACC-PEMINJAM-001");
+    assert(afterLate.isBlacklisted && afterLate.isBlocked, "Akun terlambat harus berstatus Blacklist");
+    logout();
+    login("galang", "galang123");
+    let blockedByBlacklist = false;
+    try {
+      createBorrowing({ id_item: itemId, quantity: 1, institution_name: "Fakultas Ilmu Komputer", ...dates });
+    } catch (_error) {
+      blockedByBlacklist = true;
+    }
+    assert(blockedByBlacklist, "Akun Blacklist tidak boleh meminjam barang");
+    logout();
+    login("jul", "jul123");
+    liftBorrowerBlacklist("ACC-PEMINJAM-001", "Barang dikembalikan dan diselesaikan");
+    assert(!getUserSanctionSummary("ACC-PEMINJAM-001").isBlacklisted, "Status Blacklist harus bisa dipulihkan oleh Sarpras/Ketum");
+
     document.body.dataset.result = "pass";
-    document.body.textContent = "PASS: seluruh halaman dan alur pembatalan, penolakan, persetujuan, pengembalian, validasi, notifikasi, email mock, serta surat digital berjalan.";
+    document.body.textContent = "PASS: seluruh halaman dan alur pembatalan, penolakan, persetujuan, pengembalian, validasi, sanksi, notifikasi, email mock, serta surat digital berjalan.";
   } catch (error) {
     document.body.dataset.result = "fail";
     document.body.textContent = `FAIL: ${error.message}\n${error.stack || ""}`;

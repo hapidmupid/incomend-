@@ -248,7 +248,14 @@
   color: var(--status-available-text);
 }
 
-.badge-pending {
+.badge-active,
+.badge-resolved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.badge-pending,
+.badge-warning {
   background: var(--status-pending-bg);
   color: var(--status-pending-text);
 }
@@ -267,7 +274,10 @@
 .badge-rejected,
 .badge-cancelled,
 .badge-unavailable,
-.badge-deleted {
+.badge-deleted,
+.badge-blacklisted,
+.badge-blacklist,
+.badge-replacement {
   background: var(--status-danger-bg);
   color: var(--status-danger-text);
 }
@@ -1269,4 +1279,85 @@ textarea.form-control {
 /* Sidebar extra nav */
 .sidebar-nav-extra .nav-link {
   font-size: var(--text-sm);
+}
+
+/* ── Sanctions & Validation Options ───────────────────── */
+.condition-options {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.condition-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.condition-option:hover {
+  border-color: #94a3b8;
+  background: var(--bg-subtle);
+}
+
+.condition-option input[type="radio"] {
+  margin-top: 3px;
+  accent-color: var(--color-primary);
+}
+
+.condition-option.is-selected {
+  border-color: var(--color-primary);
+  background: #fff5f5;
+}
+
+.condition-option strong {
+  display: block;
+  font-size: var(--text-sm);
+  margin-bottom: 2px;
+}
+
+.condition-option span {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.sanction-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.sanction-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.sanction-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.sanction-card p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-main);
+  line-height: 1.5;
+}
+
+.sanction-card-meta {
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
